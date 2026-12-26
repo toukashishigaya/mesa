@@ -20,6 +20,16 @@ jobs:
           apt-get build-dep -y mesa
           apt-get install -y meson ninja-build python3-mako glslang-tools libvulkan-dev wayland-protocols git clang lld
 
+      - name: Build newer wayland-scanner
+        run: |
+          git clone --depth 1 https://freedesktop.org /tmp/wayland
+          meson setup /tmp/wayland/build /tmp/wayland \
+            -Dprefix=/usr/local \
+            -Ddocumentation=false \
+            -Dtests=false
+          ninja -C /tmp/wayland/build install
+          ldconfig
+          
       - name: Configure Meson (KGSL + Zink)
         env:
           CC: clang
