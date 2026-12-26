@@ -1,0 +1,46 @@
+name: Build Mesa Turnip (glibc arm64)
+
+on:
+  workflow_dispatch: 
+
+jobs:
+  build-mesa:
+    runs-on: ubuntu-24.04-arm 
+    container:
+      image: debian:trixie-slim
+
+    steps:
+      - name: Checkout source Mesa
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sed -i 's/Types: deb/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
+          apt-get update
+          apt-get build-dep -y mesa
+          apt-get install -y meson ninja-build python3-mako glslang-tools libvulkan-dev wayland-protocols git
+
+      - name: Configure Meson (KGSL + Zink)
+        run: |
+          meson setup build \
+            -Dprefix=/usr/local \
+            -Dplatforms=wayland,x11 \
+            -Dvulkan-drivers=freedreno \
+            -Dfreedreno-kmds=kgsl \
+            -Dgallium-drivers=zink,freedreno \
+            -Degl=enabled \
+            -Dgles2=enabled \
+            -Dglx=dri \
+            -Dbuildtype=release
+
+      - name: Compile & Stage
+        run: |
+          ninja -C build
+          DESTDIR=$PWD/pkg ninja -C build install
+          tar -czvf turnip-glibc-debian13.tar.gz -C pkg .
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: turnip-glibc-debian13
+          path: turnip-glibc-debian13.tar.gz
