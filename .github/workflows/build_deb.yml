@@ -21,9 +21,11 @@ jobs:
           apt-get install -y meson ninja-build python3-mako glslang-tools libvulkan-dev wayland-protocols git clang lld
 
       - name: Configure Meson (KGSL + Zink)
+        env:
+          CC: clang
+          CXX: clang++
         run: |
           meson setup build \
-           CC=clang CXX=clang++ meson setup build \
             -Dprefix=/usr/local \
             -Dplatforms=wayland,x11 \
             -Dvulkan-drivers=freedreno \
