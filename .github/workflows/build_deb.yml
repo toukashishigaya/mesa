@@ -18,11 +18,12 @@ jobs:
           sed -i 's/Types: deb/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
           apt-get update
           apt-get build-dep -y mesa
-          apt-get install -y meson ninja-build python3-mako glslang-tools libvulkan-dev wayland-protocols git
+          apt-get install -y meson ninja-build python3-mako glslang-tools libvulkan-dev wayland-protocols git clang lld
 
       - name: Configure Meson (KGSL + Zink)
         run: |
           meson setup build \
+           CC=clang CXX=clang++ meson setup build \
             -Dprefix=/usr/local \
             -Dplatforms=wayland,x11 \
             -Dvulkan-drivers=freedreno \
@@ -31,6 +32,8 @@ jobs:
             -Degl=enabled \
             -Dgles2=enabled \
             -Dglx=dri \
+            -Dc_link_args=-fuse-ld=lld \
+            -Dcpp_link_args=-fuse-ld=lld \
             -Dbuildtype=release
 
       - name: Compile & Stage
