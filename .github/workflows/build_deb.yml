@@ -22,7 +22,7 @@ jobs:
 
       - name: Build newer wayland-scanner
         run: |
-          git clone --depth 1 https://freedesktop.org /tmp/wayland
+          git clone --depth 1 https://gitlab.freedesktop.org/wayland/wayland.git /tmp/wayland
           meson setup /tmp/wayland/build /tmp/wayland \
             -Dprefix=/usr/local \
             -Ddocumentation=false \
