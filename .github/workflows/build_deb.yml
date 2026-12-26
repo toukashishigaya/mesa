@@ -1,11 +1,14 @@
-name: Build Mesa Turnip (glibc arm64)
+name: Build Mesa Turnip (glibc Debian 13 arm64)
 
 on:
-  workflow_dispatch: 
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-mesa:
-    runs-on: ubuntu-24.04-arm 
+    runs-on: ubuntu-24.04-arm
     container:
       image: debian:trixie-slim
 
@@ -29,7 +32,7 @@ jobs:
             -Dtests=false
           ninja -C /tmp/wayland/build install
           ldconfig
-          
+
       - name: Configure Meson (KGSL + Zink)
         env:
           CC: clang
@@ -48,14 +51,31 @@ jobs:
             -Dcpp_link_args=-fuse-ld=lld \
             -Dbuildtype=release
 
-      - name: Compile & Stage
+      - name: Compile & Package
         run: |
           ninja -C build
           DESTDIR=$PWD/pkg ninja -C build install
-          tar -czvf turnip-glibc-debian13.tar.gz -C pkg .
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          DATE_TAG=$(date +%Y%m%d)
+          FILENAME="mesa-turnip-glibc-debian13-arm64-${DATE_TAG}-${SHORT_SHA}.tar.gz"
+          echo "FILENAME=$FILENAME" >> $GITHUB_ENV
+          echo "RELEASE_TAG=turnip-glibc-${DATE_TAG}-${SHORT_SHA}" >> $GITHUB_ENV
+          tar -czvf "$FILENAME" -C pkg .
 
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: turnip-glibc-debian13
-          path: turnip-glibc-debian13.tar.gz
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "Mesa Turnip (glibc / Debian 13 Trixie arm64) - ${{ env.RELEASE_TAG }}"
+          body: |
+            **Build Target:** Debian 13 (Trixie) / Linux Container (`glibc` aarch64)
+            **Features:** Freedreno Vulkan (Turnip `kgsl`), Gallium Zink (OpenGL-on-Vulkan), Wayland & X11.
+            
+            ⚠️ *Notes: Only for Linux container (`glibc`) like Droidspaces/Chroot.*
+            
+            ### How to install in Debian Container:
+            ```bash
+            tar -xzvf \${{ env.FILENAME }} -C /
+            ldconfig
+            ```
+          files: ${{ env.FILENAME }}
