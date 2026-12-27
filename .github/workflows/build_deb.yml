@@ -55,7 +55,7 @@ jobs:
         run: |
           ninja -C build
           DESTDIR=$PWD/pkg ninja -C build install
-          SHORT_SHA=${GITHUB_SHA::7}
+          SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
           DATE_TAG=$(date +%Y%m%d)
           FILENAME="mesa-turnip-glibc-debian13-arm64-${DATE_TAG}-${SHORT_SHA}.tar.gz"
           echo "FILENAME=$FILENAME" >> $GITHUB_ENV
