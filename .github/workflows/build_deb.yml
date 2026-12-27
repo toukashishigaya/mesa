@@ -55,7 +55,10 @@ jobs:
         run: |
           ninja -C build
           DESTDIR=$PWD/pkg ninja -C build install
+          
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           SHORT_SHA=$(git rev-parse --short HEAD)
+                    
           DATE_TAG=$(date +%Y%m%d)
           FILENAME="mesa-turnip-glibc-debian13-arm64-${DATE_TAG}-${SHORT_SHA}.tar.gz"
           echo "FILENAME=$FILENAME" >> $GITHUB_ENV
