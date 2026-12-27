@@ -2,6 +2,12 @@ name: Build Mesa Turnip (glibc Debian 13 arm64)
 
 on:
   workflow_dispatch:
+    inputs:
+      prerelease:
+        description: 'Mark as Pre-release (Experimental / Untested)?'
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -67,6 +73,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: "Mesa Turnip (glibc / Debian 13 Trixie arm64) - ${{ env.RELEASE_TAG }}"
+          prerelease: ${{ inputs.prerelease }}
           body: |
             **Build Target:** Debian 13 (Trixie) / Linux Container (`glibc` aarch64)
             **Features:** Freedreno Vulkan (Turnip `kgsl`), Gallium Zink (OpenGL-on-Vulkan), Wayland & X11.
@@ -75,7 +82,7 @@ jobs:
             
             ### How to install in Debian Container:
             ```bash
-            tar -xzvf \${{ env.FILENAME }} -C /
+            tar -xzvf ${{ env.FILENAME }} -C /
             ldconfig
             ```
           files: ${{ env.FILENAME }}
