@@ -4,7 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       prerelease:
-        description: 'Mark as Pre-release (Experimental / Untested)?'
+        description: 'Mark as Pre-release (Experimental / Untested)'
+        required: true
+        type: boolean
+        default: true
+      use_ccache:
+        description: 'Enable ccache (speed up compilation)?'
         required: true
         type: boolean
         default: true
@@ -17,6 +22,13 @@ jobs:
     runs-on: ubuntu-24.04-arm
     container:
       image: debian:trixie-slim
+    strategy:
+      matrix:
+        variant:
+          - name: release
+            flags: "-Db_ndebug=true -Dstrip=true"
+          - name: debug
+            flags: "-Db_ndebug=false -Dstrip=false"
 
     steps:
       - name: Checkout source Mesa
@@ -27,7 +39,7 @@ jobs:
           sed -i 's/Types: deb/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
           apt-get update
           apt-get build-dep -y mesa
-          apt-get install -y meson ninja-build python3-mako glslang-tools libvulkan-dev wayland-protocols git clang lld
+          apt-get install -y meson ninja-build python3-mako glslang-tools libvulkan-dev wayland-protocols git clang lld ccache
 
       - name: Build newer wayland-scanner
         run: |
@@ -39,11 +51,27 @@ jobs:
           ninja -C /tmp/wayland/build install
           ldconfig
 
+      - name: Restore ccache
+        if: ${{ inputs.use_ccache }}
+        uses: actions/cache@v4
+        with:
+          path: /root/.cache/ccache
+          key: ccache-turnip-${{ matrix.variant.name }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-turnip-${{ matrix.variant.name }}-${{ github.ref_name }}-
+            ccache-turnip-${{ matrix.variant.name }}-
+
       - name: Configure Meson (KGSL + Zink)
         env:
-          CC: clang
-          CXX: clang++
+          CC: "ccache clang"
+          CXX: "ccache clang++"
+          CCACHE_DIR: /root/.cache/ccache
+          CCACHE_MAXSIZE: 2G
         run: |
+          if [ "${{ inputs.use_ccache }}" != "true" ]; then
+            export CCACHE_DISABLE=1
+          fi
+          ccache -z
           meson setup build \
             -Dprefix=/usr/local \
             -Dplatforms=wayland,x11 \
@@ -55,18 +83,43 @@ jobs:
             -Dglx=dri \
             -Dc_link_args=-fuse-ld=lld \
             -Dcpp_link_args=-fuse-ld=lld \
-            -Dbuildtype=release
+            -Dbuildtype=release \
+            ${{ matrix.variant.flags }}
 
       - name: Compile & Package
+        env:
+          CCACHE_DIR: /root/.cache/ccache
         run: |
           ninja -C build
+          ccache -s
           DESTDIR=$PWD/pkg ninja -C build install
           SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
           DATE_TAG=$(date +%Y%m%d)
-          FILENAME="mesa-turnip-glibc-debian13-arm64-${DATE_TAG}-${SHORT_SHA}.tar.gz"
-          echo "FILENAME=$FILENAME" >> $GITHUB_ENV
-          echo "RELEASE_TAG=turnip-glibc-${DATE_TAG}-${SHORT_SHA}" >> $GITHUB_ENV
+          FILENAME="mesa-turnip-glibc-debian13-arm64-${DATE_TAG}-${SHORT_SHA}-${{ matrix.variant.name }}.tar.gz"
           tar -czvf "$FILENAME" -C pkg .
+
+      - name: Upload Artifact to Workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: turnip-${{ matrix.variant.name }}
+          path: "*.tar.gz"
+
+  publish-release:
+    needs: build-mesa
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Set Release Metadata
+        run: |
+          SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
+          DATE_TAG=$(date +%Y%m%d)
+          echo "RELEASE_TAG=turnip-glibc-${DATE_TAG}-${SHORT_SHA}" >> $GITHUB_ENV
+          echo "DATE_TAG=${DATE_TAG}" >> $GITHUB_ENV
+          echo "SHORT_SHA=${SHORT_SHA}" >> $GITHUB_ENV
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -78,11 +131,15 @@ jobs:
             **Build Target:** Debian 13 (Trixie) / Linux Container (`glibc` aarch64)
             **Features:** Freedreno Vulkan (Turnip `kgsl`), Gallium Zink (OpenGL-on-Vulkan), Wayland & X11.
             
+            ### Variants Included:
+            * **`*-release.tar.gz`**: Stripped & assertions disabled (`b_ndebug=true`) for maximum FPS and smaller file size.
+            * **`*-debug.tar.gz`**: Unstripped with assertions enabled for troubleshooting crashes/glitches.
+            
             ⚠️ *Notes: Only for Linux container (`glibc`) like Droidspaces/Chroot.*
             
             ### How to install in Debian Container:
             ```bash
-            tar -xzvf ${{ env.FILENAME }} -C /
+            tar -xzvf mesa-turnip-glibc-debian13-arm64-${{ env.DATE_TAG }}-${{ env.SHORT_SHA }}-release.tar.gz -C /
             ldconfig
             ```
-          files: ${{ env.FILENAME }}
+          files: "*.tar.gz"
